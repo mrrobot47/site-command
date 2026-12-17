@@ -1,0 +1,130 @@
+services:
+
+  php:
+    image: easyengine/php8.3:v4.14.2
+    restart: always
+    labels:
+      - "io.easyengine.site=${VIRTUAL_HOST}"
+    volumes:
+      - "htdocs:/var/www"
+      - "config_php:/usr/local/etc"
+      - "log_php:/var/log/php"
+      - "newrelic_sock:/run/newrelic"
+    environment:
+      - WORDPRESS_DB_HOST
+      - WORDPRESS_DB_NAME
+      - WORDPRESS_DB_USER
+      - WORDPRESS_DB_PASSWORD
+      - USER_ID
+      - GROUP_ID
+      - VIRTUAL_HOST
+      - NEWRELIC_APPNAME=${VIRTUAL_HOST}
+      - NEWRELIC_LICENSE_KEY
+    external_links:
+      - services_global-nginx-proxy_1:${VIRTUAL_HOST}
+    networks:
+      example.test:
+        aliases:
+          - ${VIRTUAL_HOST}_php
+      global-backend-network:
+
+  nginx:
+    image: easyengine/nginx:v4.14.0
+    depends_on:
+      - php
+    restart: always
+    labels:
+      - "io.easyengine.site=${VIRTUAL_HOST}"
+    volumes:
+      - "htdocs:/var/www"
+      - "config_nginx:/usr/local/openresty/nginx/conf"
+      - "log_nginx:/var/log/nginx"
+    environment:
+      - VIRTUAL_HOST=${VIRTUAL_HOST},www.example.test
+      - VIRTUAL_PATH=/
+      - HSTS=off
+      - CERT_NAME=${VIRTUAL_HOST}
+    external_links:
+      - services_global-nginx-proxy_1:${VIRTUAL_HOST}
+    networks:
+      global-frontend-network:
+      example.test:
+      global-backend-network:
+
+  mailhog:
+    image: easyengine/mailhog:v4.6.5
+    restart: always
+    command: ["-invite-jim=false"]
+    labels:
+      - "io.easyengine.site=${VIRTUAL_HOST}"
+    environment:
+      - VIRTUAL_HOST=${VIRTUAL_HOST},www.example.test
+      - VIRTUAL_PATH=/ee-admin/mailhog/
+      - VIRTUAL_PORT=8025
+    external_links:
+      - services_global-nginx-proxy_1:${VIRTUAL_HOST}
+    networks:
+      example.test:
+      global-frontend-network:
+
+  postfix:
+    image: easyengine/postfix:v4.14.0
+    hostname: ${VIRTUAL_HOST}
+    restart: always
+    labels:
+      - "io.easyengine.site=${VIRTUAL_HOST}"
+    volumes:
+      - "/dev/log:/dev/log"
+      - "data_postfix:/var/spool/postfix"
+      - "ssl_postfix:/etc/ssl/postfix"
+      - "config_postfix:/etc/postfix"
+    environment:
+      - RELAY_HOST
+      - REPLY_EMAIL
+    external_links:
+      - services_global-nginx-proxy_1:${VIRTUAL_HOST}
+    networks:
+      example.test:
+
+
+volumes:
+  htdocs:
+    external: true
+    name: exampletest_htdocs
+  config_nginx:
+    external: true
+    name: exampletest_config_nginx
+  config_php:
+    external: true
+    name: exampletest_config_php
+  log_php:
+    external: true
+    name: exampletest_log_php
+  log_nginx:
+    external: true
+    name: exampletest_log_nginx
+  data_postfix:
+    external: true
+    name: exampletest_data_postfix
+  ssl_postfix:
+    external: true
+    name: exampletest_ssl_postfix
+  config_postfix:
+    external: true
+    name: exampletest_config_postfix
+  newrelic_sock:
+    external: true
+    name: global-newrelic-daemon_newrelic_sock
+
+networks:
+  example.test:
+    name: example.test
+    labels:
+     - "org.label-schema.vendor=EasyEngine"
+     - "io.easyengine.site=${VIRTUAL_HOST}"
+  global-frontend-network:
+    external: true
+    name: ee-global-frontend-network
+  global-backend-network:
+    external: true
+    name: ee-global-backend-network
