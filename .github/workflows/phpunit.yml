@@ -80,6 +80,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/phpunit"
           php -d auto_prepend_file=tests/phpunit/prepend.php vendor/bin/phpunit -c ../pkg/phpunit.xml.dist --log-junit "$RUNNER_TEMP/phpunit/junit.xml"
 
+      # update_php() chowns the new conf.d to www-data, which the runner user may not do; EE itself always runs as root.
+      - name: Run UpdatePhpTest as root
+        if: always()
+        working-directory: easyengine
+        run: |
+          id; getent passwd www-data
+          php -r 'require "vendor/autoload.php"; $d = sys_get_temp_dir() . "/chown-probe"; @mkdir($d); try { (new Symfony\Component\Filesystem\Filesystem())->chown($d, "www-data", true); echo "chown as runner: ok\n"; } catch (Exception $e) { echo "chown as runner: ", get_class($e), ": ", $e->getMessage(), "\n"; }'
+          sudo "$(command -v php)" -d auto_prepend_file=tests/phpunit/prepend.php vendor/bin/phpunit -c ../pkg/phpunit.xml.dist --filter UpdatePhpTest
+
       # Tests pinning open bugs: expected to fail, never gating. A pass means the bug is fixed (drop the group) or the test is vacuous.
       - name: Run known-bug tests
         if: always()
